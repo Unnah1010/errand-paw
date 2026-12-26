@@ -1388,11 +1388,18 @@
   "training_rows": 14993,
   "validation_seed": 42,
   "validation_fraction": 0.2,
-  "validation_metrics": {
-    "accuracy": 0.41313771257085696,
-    "macro_f1": 0.3619989930931773,
-    "quadratic_weighted_kappa": 0.379095212800736,
-    "best_iteration": 242
+  "validation_metrics": {},
+  "independent_test_metrics": {
+    "accuracy": 0.4385,
+    "macro_f1": 0.3887,
+    "quadratic_weighted_kappa": 0.3982
   },
-  "important_note": "Do not use the old Stage 1C model with this preprocessing. This metadata belongs only to this new model."
+  "selected_class_weights": [
+    4.556145187294042,
+    0.9806725907925731,
+    0.8242498213977435,
+    0.9473102021877259,
+    0.8036865842984069
+  ],
+  "important_note": "Final experimental candidate trained on all labelled records. Independent test metrics were measured before final refitting."
 }
