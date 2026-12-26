@@ -46,6 +46,9 @@ class AdoptionPredictor:
             raise ValueError("Unsupported preprocessing version; refusing mismatched model files.")
         self.model = CatBoostClassifier()
         self.model.load_model(str(model_path))
+        self.model_path = str(model_path.resolve())
+self.model_size_mb = round(model_path.stat().st_size / (1024 * 1024), 2)
+self.model_tree_count = self.model.tree_count_             
         self.feature_names = self.metadata["feature_names"]
         self.frequency_maps = self.metadata["frequency_maps"]
 
