@@ -259,6 +259,10 @@ with st.expander("Enter pet profile", expanded=False):
         try:
             from adoption_inference import AdoptionPredictor
             predictor = AdoptionPredictor()
+                            with st.expander("Model diagnostics"):
+                    st.write("Loaded model:", predictor.model_path)
+                    st.write("Model size (MB):", predictor.model_size_mb)
+                    st.write("Number of trees:", predictor.model_tree_count)
             pet_profile = {
                 "Type": pet_type, "Name": pet_name, "Age": age,
                 "Breed1": breed1, "Breed2": breed2, "Gender": gender,
