@@ -4,3 +4,4 @@ numpy
 scikit-learn
 Pillow
 joblib
+catboost>=1.2,<2.0

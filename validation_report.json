@@ -1,0 +1,53 @@
+{
+  "validation_rows": 2999,
+  "best_iteration": 242,
+  "accuracy": 0.41313771257085696,
+  "macro_f1": 0.3619989930931773,
+  "quadratic_weighted_kappa": 0.379095212800736,
+  "classification_report": {
+    "0": {
+      "precision": 0.09876543209876543,
+      "recall": 0.3902439024390244,
+      "f1-score": 0.15763546798029557,
+      "support": 82.0
+    },
+    "1": {
+      "precision": 0.3619718309859155,
+      "recall": 0.41585760517799353,
+      "f1-score": 0.3870481927710843,
+      "support": 618.0
+    },
+    "2": {
+      "precision": 0.3716216216216216,
+      "recall": 0.20446096654275092,
+      "f1-score": 0.2637889688249401,
+      "support": 807.0
+    },
+    "3": {
+      "precision": 0.3885245901639344,
+      "recall": 0.36349693251533743,
+      "f1-score": 0.375594294770206,
+      "support": 652.0
+    },
+    "4": {
+      "precision": 0.601536772777168,
+      "recall": 0.6523809523809524,
+      "f1-score": 0.6259280411193604,
+      "support": 840.0
+    },
+    "accuracy": 0.41313771257085696,
+    "macro avg": {
+      "precision": 0.364484049529481,
+      "recall": 0.40528807181121174,
+      "f1-score": 0.3619989930931773,
+      "support": 2999.0
+    },
+    "weighted avg": {
+      "precision": 0.4302450575357618,
+      "recall": 0.41313771257085696,
+      "f1-score": 0.4120262167652811,
+      "support": 2999.0
+    }
+  },
+  "note": "Single stratified holdout; this is a new model and not a reproduction of undocumented Stage 1C."
+}

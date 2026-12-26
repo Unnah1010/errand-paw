@@ -1,0 +1,9 @@
+ERRAND PAW Adoption Predictor v1 smoke test
+Source rows: first 3 rows of train_model_ready.csv (base columns only)
+Feature count: 79
+Categorical feature count: 18
+Predictions returned: 3
+Probability vector length: 5 for each row
+Probability sums: 1.0 (within floating-point tolerance)
+Model and metadata version: errand-paw-adoptionspeed-v1
+Status: PASS — inference wiring only; not an independent model-quality evaluation.
