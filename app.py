@@ -1,44 +1,78 @@
 import streamlit as st
 import pandas as pd
-import sqlite3
+from supabase import create_client
 
-st.set_page_config(
-    page_title="ERRAND PAW",
-    page_icon="🐾",
-    layout="wide"
-)
-
-DB = "errand_paw.db"
+st.set_page_config(page_title="ERRAND PAW", page_icon="🐾", layout="wide")
 
 
-def get_connection():
-    return sqlite3.connect(DB)
+@st.cache_resource
+def get_supabase_client():
+    return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
 
-def init_db():
-    with get_connection() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS campaigns (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                shelter TEXT NOT NULL,
-                target REAL NOT NULL,
-                raised REAL DEFAULT 0
-            )
-        """)
-
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS donations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                campaign_id INTEGER,
-                donor TEXT,
-                amount REAL,
-                date TEXT DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+supabase = get_supabase_client()
 
 
-init_db()
+def load_campaigns():
+    response = (
+        supabase.table("errand_paw_campaigns")
+        .select("*")
+        .order("id", desc=True)
+        .execute()
+    )
+    return pd.DataFrame(
+        response.data or [],
+        columns=["id", "title", "shelter", "target", "raised", "created_at"]
+    )
+
+
+def load_donations():
+    response = (
+        supabase.table("errand_paw_donations")
+        .select("*")
+        .order("id", desc=True)
+        .execute()
+    )
+    rows = response.data or []
+
+    if not rows:
+        return pd.DataFrame(
+            columns=["id", "campaign", "donor", "amount", "date"]
+        )
+
+    campaign_ids = list({
+        row["campaign_id"] for row in rows
+        if row.get("campaign_id") is not None
+    })
+
+    names = {}
+
+    if campaign_ids:
+        campaign_response = (
+            supabase.table("errand_paw_campaigns")
+            .select("id,title")
+            .in_("id", campaign_ids)
+            .execute()
+        )
+        names = {
+            row["id"]: row["title"]
+            for row in (campaign_response.data or [])
+        }
+
+    return pd.DataFrame([
+        {
+            "id": row.get("id"),
+            "campaign": names.get(
+                row.get("campaign_id"),
+                "Campaign unavailable"
+            ),
+            "donor": row.get("donor"),
+            "amount": row.get("amount"),
+            "date": row.get("date")
+        }
+        for row in rows
+    ])
+
 
 # --------------------------------------------------
 # ERRAND PAW MAIN DASHBOARD
@@ -52,16 +86,15 @@ st.write(
     "through digital fundraising and AI intelligence."
 )
 
-# Load campaigns
-with get_connection() as conn:
-    campaigns = pd.read_sql_query(
-        "SELECT * FROM campaigns ORDER BY id DESC",
-        conn
-    )
+try:
+    campaigns = load_campaigns()
+except Exception as e:
+    st.error(f"Could not load fundraising campaigns from Supabase: {e}")
+    st.stop()
 
 total_campaigns = len(campaigns)
-total_raised = campaigns["raised"].sum() if total_campaigns else 0
-total_target = campaigns["target"].sum() if total_campaigns else 0
+total_raised = campaigns["raised"].fillna(0).sum() if total_campaigns else 0
+total_target = campaigns["target"].fillna(0).sum() if total_campaigns else 0
 
 a, b, c = st.columns(3)
 
@@ -71,6 +104,7 @@ c.metric("Fundraising Target", f"${total_target:,.2f}")
 
 st.divider()
 
+
 # --------------------------------------------------
 # CAMPAIGN CREATION
 # --------------------------------------------------
@@ -78,6 +112,7 @@ st.divider()
 st.header("Create a Fundraising Campaign")
 
 with st.form("campaign_form"):
+
     title = st.text_input("Campaign title")
     shelter = st.text_input("Shelter or rescuer name")
 
@@ -90,22 +125,28 @@ with st.form("campaign_form"):
     create_campaign = st.form_submit_button("Create Campaign")
 
 if create_campaign:
-    if title.strip() and shelter.strip():
-        with get_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO campaigns (title, shelter, target)
-                VALUES (?, ?, ?)
-                """,
-                (title.strip(), shelter.strip(), target)
-            )
 
-        st.success("Campaign created successfully.")
-        st.rerun()
+    if title.strip() and shelter.strip():
+
+        try:
+            supabase.table("errand_paw_campaigns").insert({
+                "title": title.strip(),
+                "shelter": shelter.strip(),
+                "target": float(target),
+                "raised": 0
+            }).execute()
+
+            st.success("Campaign created successfully.")
+            st.rerun()
+
+        except Exception as e:
+            st.error(f"Campaign could not be created: {e}")
+
     else:
         st.error("Please complete all campaign fields.")
 
 st.divider()
+
 
 # --------------------------------------------------
 # DONATION RECORDING
@@ -114,15 +155,18 @@ st.divider()
 st.header("Record a Donation")
 
 if campaigns.empty:
+
     st.info("Create a campaign before recording donations.")
+
 else:
+
     campaign_options = {
-        f"{row['title']} — {row['shelter']} (ID: {row['id']})":
-        int(row["id"])
+        f"{row['title']} — {row['shelter']} (ID: {row['id']})": int(row["id"])
         for _, row in campaigns.iterrows()
     }
 
     with st.form("donation_form"):
+
         selected_campaign = st.selectbox(
             "Select campaign",
             list(campaign_options.keys())
@@ -139,34 +183,52 @@ else:
         record_donation = st.form_submit_button("Record Donation")
 
     if record_donation:
+
         if donor.strip():
+
             campaign_id = campaign_options[selected_campaign]
 
-            with get_connection() as conn:
-                conn.execute(
-                    """
-                    INSERT INTO donations
-                    (campaign_id, donor, amount)
-                    VALUES (?, ?, ?)
-                    """,
-                    (campaign_id, donor.strip(), amount)
+            try:
+
+                # Insert donation
+                supabase.table("errand_paw_donations").insert({
+                    "campaign_id": campaign_id,
+                    "donor": donor.strip(),
+                    "amount": float(amount)
+                }).execute()
+
+                # Retrieve current campaign total
+                current = (
+                    supabase.table("errand_paw_campaigns")
+                    .select("raised")
+                    .eq("id", campaign_id)
+                    .single()
+                    .execute()
                 )
 
-                conn.execute(
-                    """
-                    UPDATE campaigns
-                    SET raised = raised + ?
-                    WHERE id = ?
-                    """,
-                    (amount, campaign_id)
+                raised_now = float(current.data.get("raised") or 0)
+
+                # Update campaign total
+                supabase.table("errand_paw_campaigns").update({
+                    "raised": raised_now + float(amount)
+                }).eq("id", campaign_id).execute()
+
+                st.success("Donation recorded successfully.")
+                st.rerun()
+
+            except Exception as e:
+
+                st.error(
+                    "The donation operation did not finish successfully. "
+                    "Check Donation History before trying again to avoid "
+                    f"recording it twice. Details: {e}"
                 )
 
-            st.success("Donation recorded successfully.")
-            st.rerun()
         else:
             st.error("Please enter the donor name.")
 
 st.divider()
+
 
 # --------------------------------------------------
 # CAMPAIGN PROGRESS
@@ -174,21 +236,27 @@ st.divider()
 
 st.header("Fundraising Campaigns")
 
-with get_connection() as conn:
-    campaigns = pd.read_sql_query(
-        "SELECT * FROM campaigns ORDER BY id DESC",
-        conn
-    )
+try:
+    campaigns = load_campaigns()
+
+except Exception as e:
+    st.error(f"Could not refresh fundraising campaigns: {e}")
+    campaigns = pd.DataFrame()
 
 if campaigns.empty:
+
     st.info("No campaigns have been created yet.")
+
 else:
+
     for _, campaign in campaigns.iterrows():
+
         st.subheader(campaign["title"])
+
         st.write(f"Shelter / Rescuer: {campaign['shelter']}")
 
         target = float(campaign["target"])
-        raised = float(campaign["raised"])
+        raised = float(campaign["raised"] or 0)
 
         progress = min(raised / target, 1.0) if target > 0 else 0
 
@@ -201,36 +269,27 @@ else:
 
 st.divider()
 
+
 # --------------------------------------------------
 # DONATION HISTORY
 # --------------------------------------------------
 
 st.header("Donation History")
 
-with get_connection() as conn:
-    donations = pd.read_sql_query(
-        """
-        SELECT
-            donations.id,
-            campaigns.title AS campaign,
-            donations.donor,
-            donations.amount,
-            donations.date
-        FROM donations
-        LEFT JOIN campaigns
-        ON donations.campaign_id = campaigns.id
-        ORDER BY donations.id DESC
-        """,
-        conn
-    )
+try:
 
-if donations.empty:
-    st.info("No donations recorded yet.")
-else:
-    st.dataframe(donations, use_container_width=True)
+    donations = load_donations()
+
+    if donations.empty:
+        st.info("No donations recorded yet.")
+
+    else:
+        st.dataframe(donations, use_container_width=True)
+
+except Exception as e:
+    st.error(f"Could not load donation history: {e}")
 
 st.caption("ERRAND PAW | Building Solutions for Animal Welfare")
-
 # --------------------------------------------------
 # ADOPTION SPEED PREDICTION
 # Separate CatBoost model; does not modify model.py
@@ -257,6 +316,7 @@ with st.expander("Enter pet profile", expanded=False):
         p1, p2, p3 = st.columns(3)
 
         with p1:
+
             pet_type = st.selectbox(
                 "Type (1=Dog, 2=Cat)",
                 [1, 2],
@@ -312,6 +372,7 @@ with st.expander("Enter pet profile", expanded=False):
             )
 
         with p2:
+
             maturity = st.selectbox(
                 "MaturitySize code (1–4)",
                 [1, 2, 3, 4],
@@ -363,6 +424,7 @@ with st.expander("Enter pet profile", expanded=False):
             )
 
         with p3:
+
             state = st.number_input(
                 "PetFinder State code",
                 min_value=0,
@@ -404,13 +466,16 @@ with st.expander("Enter pet profile", expanded=False):
         )
 
     if predict_adoption:
+
         try:
+
             from adoption_inference import AdoptionPredictor
 
             predictor = AdoptionPredictor()
 
             # Model diagnostics
             with st.expander("Model diagnostics"):
+
                 st.write("Loaded model:", predictor.model_path)
                 st.write("Model size (MB):", predictor.model_size_mb)
                 st.write("Number of trees:", predictor.model_tree_count)
@@ -458,22 +523,20 @@ with st.expander("Enter pet profile", expanded=False):
 
             st.write("Class probabilities")
 
-            probability_table = pd.DataFrame(
-                [
-                    {
-                        "Class": k,
-                        "Meaning": {
-                            0: "Same day",
-                            1: "Within 1 week",
-                            2: "Within 1 month",
-                            3: "Within 3 months",
-                            4: "Not within first 3 months"
-                        }[k],
-                        "Probability": v
-                    }
-                    for k, v in result["probabilities"].items()
-                ]
-            )
+            probability_table = pd.DataFrame([
+                {
+                    "Class": k,
+                    "Meaning": {
+                        0: "Same day",
+                        1: "Within 1 week",
+                        2: "Within 1 month",
+                        3: "Within 3 months",
+                        4: "Not within first 3 months"
+                    }[k],
+                    "Probability": v
+                }
+                for k, v in result["probabilities"].items()
+            ])
 
             st.dataframe(
                 probability_table,
@@ -489,6 +552,7 @@ with st.expander("Enter pet profile", expanded=False):
             )
 
         except Exception as e:
+
             st.error(f"Prediction could not run: {e}")
 
             st.info(
@@ -496,4 +560,3 @@ with st.expander("Enter pet profile", expanded=False):
                 "that adoption_inference.py and train_adoption_model.py "
                 "are in the repository root, and CatBoost is installed."
             )
-            
