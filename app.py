@@ -254,7 +254,235 @@ else:
         )
 
 st.divider()
+# --------------------------------------------------
+# CAMPAIGN PERFORMANCE ANALYTICS
+# --------------------------------------------------
 
+st.divider()
+st.header("📊 Campaign Performance Analytics")
+
+try:
+
+    analytics_campaigns = load_campaigns()
+
+    analytics_donation_response = (
+        supabase.table("errand_paw_donations")
+        .select("campaign_id,amount")
+        .execute()
+    )
+
+    analytics_donation_rows = analytics_donation_response.data or []
+
+    if analytics_campaigns.empty:
+
+        st.info(
+            "Create fundraising campaigns to start generating "
+            "campaign performance analytics."
+        )
+
+    else:
+
+        analytics = analytics_campaigns.copy()
+
+        analytics["target"] = pd.to_numeric(
+            analytics["target"], errors="coerce"
+        ).fillna(0)
+
+        analytics["raised"] = pd.to_numeric(
+            analytics["raised"], errors="coerce"
+        ).fillna(0)
+
+        if analytics_donation_rows:
+
+            donation_data = pd.DataFrame(analytics_donation_rows)
+
+            donation_data["amount"] = pd.to_numeric(
+                donation_data["amount"], errors="coerce"
+            ).fillna(0)
+
+            donation_data["campaign_id_key"] = (
+                donation_data["campaign_id"].astype(str)
+            )
+
+            donation_summary = (
+                donation_data.groupby("campaign_id_key")
+                .agg(
+                    donation_count=("amount", "count"),
+                    donation_total=("amount", "sum")
+                )
+                .reset_index()
+            )
+
+        else:
+
+            donation_summary = pd.DataFrame(
+                columns=[
+                    "campaign_id_key",
+                    "donation_count",
+                    "donation_total"
+                ]
+            )
+
+        analytics["campaign_id_key"] = analytics["id"].astype(str)
+
+        analytics = analytics.merge(
+            donation_summary,
+            on="campaign_id_key",
+            how="left"
+        )
+
+        analytics["donation_count"] = (
+            analytics["donation_count"].fillna(0).astype(int)
+        )
+
+        analytics["donation_total"] = (
+            analytics["donation_total"].fillna(0)
+        )
+
+        analytics["remaining"] = (
+            analytics["target"] - analytics["raised"]
+        ).clip(lower=0)
+
+        analytics["achievement"] = (
+            analytics["raised"] /
+            analytics["target"].replace(0, float("nan"))
+        ).fillna(0) * 100
+
+        analytics["average_donation"] = (
+            analytics["donation_total"] /
+            analytics["donation_count"].replace(0, float("nan"))
+        ).fillna(0)
+
+        analytics["status"] = analytics["achievement"].apply(
+            lambda value: "Completed" if value >= 100 else "In Progress"
+        )
+
+        # Overall fundraising metrics
+
+        total_analytics_raised = analytics["raised"].sum()
+        total_analytics_target = analytics["target"].sum()
+        total_donations = analytics["donation_count"].sum()
+
+        overall_achievement = (
+            total_analytics_raised / total_analytics_target * 100
+            if total_analytics_target > 0 else 0
+        )
+
+        average_donation = (
+            total_analytics_raised / total_donations
+            if total_donations > 0 else 0
+        )
+
+        completed_campaigns = (
+            analytics["achievement"] >= 100
+        ).sum()
+
+        st.subheader("Overall Fundraising Performance")
+
+        m1, m2, m3, m4 = st.columns(4)
+
+        m1.metric(
+            "Total Raised",
+            f"${total_analytics_raised:,.2f}"
+        )
+
+        m2.metric(
+            "Overall Target Achievement",
+            f"{overall_achievement:.1f}%"
+        )
+
+        m3.metric(
+            "Total Donations",
+            f"{total_donations:,}"
+        )
+
+        m4.metric(
+            "Completed Campaigns",
+            int(completed_campaigns)
+        )
+
+        st.metric(
+            "Average Donation",
+            f"${average_donation:,.2f}"
+        )
+
+        st.divider()
+
+        # Individual campaign performance
+
+        st.subheader("Individual Campaign Performance")
+
+        display_columns = [
+            "title",
+            "shelter",
+            "target",
+            "raised",
+            "remaining",
+            "achievement",
+            "donation_count",
+            "average_donation",
+            "status"
+        ]
+
+        performance_table = analytics[display_columns].copy()
+
+        performance_table = performance_table.rename(columns={
+            "title": "Campaign",
+            "shelter": "Shelter / Rescuer",
+            "target": "Target ($)",
+            "raised": "Raised ($)",
+            "remaining": "Remaining ($)",
+            "achievement": "Target Achieved (%)",
+            "donation_count": "Donations",
+            "average_donation": "Average Donation ($)",
+            "status": "Status"
+        })
+
+        st.dataframe(
+            performance_table,
+            hide_index=True,
+            use_container_width=True
+        )
+
+        st.divider()
+
+        # Campaign comparison
+
+        st.subheader("Campaign Comparison")
+
+        ranked_campaigns = analytics.sort_values(
+            by="raised",
+            ascending=False
+        )
+
+        chart_data = ranked_campaigns[
+            ["title", "raised"]
+        ].set_index("title")
+
+        st.write("Campaigns ranked by funds raised")
+
+        st.bar_chart(chart_data)
+
+        st.divider()
+
+        # Downloadable report
+
+        st.subheader("Download Performance Report")
+
+        report = performance_table.to_csv(index=False).encode("utf-8")
+
+        st.download_button(
+            label="Download Campaign Analytics (CSV)",
+            data=report,
+            file_name="errand_paw_campaign_analytics.csv",
+            mime="text/csv"
+        )
+
+except Exception as e:
+
+    st.error(
+        f"Campaign analytics could not be generated: {e}"
+    )
 
 # --------------------------------------------------
 # DONATION HISTORY
