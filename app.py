@@ -710,6 +710,300 @@ except Exception as e:
     st.error(
         f"Donor intelligence could not be generated: {e}"
     )
+    # --------------------------------------------------
+# FUNDRAISING REPORTS
+# --------------------------------------------------
+
+st.divider()
+st.header("📑 Fundraising Reports")
+
+try:
+
+    report_campaigns = load_campaigns()
+
+    report_response = (
+        supabase.table("errand_paw_donations")
+        .select("id,campaign_id,donor,amount,date")
+        .order("id", desc=True)
+        .execute()
+    )
+
+    report_rows = report_response.data or []
+
+    report_donations = pd.DataFrame(report_rows)
+
+    # Campaign report
+
+    st.subheader("Campaign Summary Report")
+
+    if report_campaigns.empty:
+
+        st.info("No campaigns are available for reporting.")
+
+        campaign_report = pd.DataFrame()
+
+    else:
+
+        campaign_report = report_campaigns.copy()
+
+        campaign_report["target"] = pd.to_numeric(
+            campaign_report["target"],
+            errors="coerce"
+        ).fillna(0)
+
+        campaign_report["raised"] = pd.to_numeric(
+            campaign_report["raised"],
+            errors="coerce"
+        ).fillna(0)
+
+        campaign_report["remaining"] = (
+            campaign_report["target"] - campaign_report["raised"]
+        ).clip(lower=0)
+
+        campaign_report["achievement_percent"] = (
+            campaign_report["raised"] /
+            campaign_report["target"].replace(0, float("nan"))
+        ).fillna(0) * 100
+
+        campaign_report = campaign_report.rename(columns={
+            "title": "Campaign",
+            "shelter": "Shelter / Rescuer",
+            "target": "Target ($)",
+            "raised": "Raised ($)",
+            "remaining": "Remaining ($)",
+            "achievement_percent": "Target Achieved (%)"
+        })
+
+        campaign_columns = [
+            "Campaign",
+            "Shelter / Rescuer",
+            "Target ($)",
+            "Raised ($)",
+            "Remaining ($)",
+            "Target Achieved (%)"
+        ]
+
+        st.dataframe(
+            campaign_report[campaign_columns],
+            hide_index=True,
+            use_container_width=True
+        )
+
+        st.download_button(
+            "Download Campaign Summary (CSV)",
+            data=campaign_report[campaign_columns].to_csv(
+                index=False
+            ).encode("utf-8"),
+            file_name="errand_paw_campaign_report.csv",
+            mime="text/csv"
+        )
+
+    st.divider()
+
+    # Donation transaction report
+
+    st.subheader("Donation Transaction Report")
+
+    if report_donations.empty:
+
+        st.info("No donation transactions are available for reporting.")
+
+    else:
+
+        report_donations["amount"] = pd.to_numeric(
+            report_donations["amount"],
+            errors="coerce"
+        ).fillna(0)
+
+        report_donations["donor"] = (
+            report_donations["donor"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
+
+        # Attach campaign names
+
+        report_campaign_names = {}
+
+        if not report_campaigns.empty:
+
+            report_campaign_names = {
+                str(row["id"]): row["title"]
+                for _, row in report_campaigns.iterrows()
+            }
+
+        report_donations["Campaign"] = (
+            report_donations["campaign_id"]
+            .astype(str)
+            .map(report_campaign_names)
+            .fillna("Campaign unavailable")
+        )
+
+        report_donations["Report Date"] = pd.to_datetime(
+            report_donations["date"],
+            errors="coerce",
+            utc=True
+        ).dt.date
+
+        # Date range filter
+
+        valid_dates = report_donations["Report Date"].dropna()
+
+        if not valid_dates.empty:
+
+            earliest_date = min(valid_dates)
+            latest_date = max(valid_dates)
+
+            selected_dates = st.date_input(
+                "Filter report by donation date",
+                value=(earliest_date, latest_date),
+                min_value=earliest_date,
+                max_value=latest_date,
+                key="fundraising_report_date_range"
+            )
+
+            if len(selected_dates) == 2:
+
+                start_date, end_date = selected_dates
+
+                filtered_donations = report_donations[
+                    report_donations["Report Date"].between(
+                        start_date,
+                        end_date
+                    )
+                ].copy()
+
+            else:
+
+                filtered_donations = report_donations.copy()
+
+        else:
+
+            st.info(
+                "Donation dates are unavailable. "
+                "The report will include all recorded transactions."
+            )
+
+            filtered_donations = report_donations.copy()
+
+        # Transaction summary
+
+        filtered_total = filtered_donations["amount"].sum()
+
+        filtered_count = len(filtered_donations)
+
+        filtered_average = (
+            filtered_total / filtered_count
+            if filtered_count > 0 else 0
+        )
+
+        r1, r2, r3 = st.columns(3)
+
+        r1.metric(
+            "Transactions",
+            f"{filtered_count:,}"
+        )
+
+        r2.metric(
+            "Total Donations",
+            f"${filtered_total:,.2f}"
+        )
+
+        r3.metric(
+            "Average Donation",
+            f"${filtered_average:,.2f}"
+        )
+
+        transaction_columns = [
+            "id",
+            "Report Date",
+            "Campaign",
+            "donor",
+            "amount"
+        ]
+
+        transaction_report = filtered_donations[
+            transaction_columns
+        ].rename(columns={
+            "id": "Donation ID",
+            "donor": "Donor",
+            "amount": "Amount ($)"
+        })
+
+        st.dataframe(
+            transaction_report,
+            hide_index=True,
+            use_container_width=True
+        )
+
+        st.download_button(
+            "Download Donation Transactions (CSV)",
+            data=transaction_report.to_csv(
+                index=False
+            ).encode("utf-8"),
+            file_name="errand_paw_donation_transactions.csv",
+            mime="text/csv"
+        )
+
+        st.divider()
+
+        # Donor contribution report
+
+        st.subheader("Donor Contribution Report")
+
+        donor_report_data = filtered_donations[
+            filtered_donations["donor"] != ""
+        ].copy()
+
+        if donor_report_data.empty:
+
+            st.info("No named donors are available in this report.")
+
+        else:
+
+            donor_report_data["donor_key"] = (
+                donor_report_data["donor"].str.lower()
+            )
+
+            donor_report = (
+                donor_report_data.groupby("donor_key")
+                .agg(
+                    Donor=("donor", "first"),
+                    Donations=("amount", "count"),
+                    Total_Contributed=("amount", "sum")
+                )
+                .reset_index(drop=True)
+                .sort_values(
+                    "Total_Contributed",
+                    ascending=False
+                )
+            )
+
+            donor_report = donor_report.rename(columns={
+                "Total_Contributed": "Total Contributed ($)"
+            })
+
+            st.dataframe(
+                donor_report,
+                hide_index=True,
+                use_container_width=True
+            )
+
+            st.download_button(
+                "Download Donor Contributions (CSV)",
+                data=donor_report.to_csv(
+                    index=False
+                ).encode("utf-8"),
+                file_name="errand_paw_donor_report.csv",
+                mime="text/csv"
+            )
+
+except Exception as e:
+
+    st.error(
+        f"Fundraising reports could not be generated: {e}"
+    )
 # --------------------------------------------------
 # DONATION HISTORY
 # --------------------------------------------------
