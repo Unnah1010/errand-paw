@@ -483,7 +483,233 @@ except Exception as e:
     st.error(
         f"Campaign analytics could not be generated: {e}"
     )
+# --------------------------------------------------
+# DONOR INTELLIGENCE
+# --------------------------------------------------
 
+st.divider()
+st.header("🤝 Donor Intelligence")
+
+try:
+
+    donor_response = (
+        supabase.table("errand_paw_donations")
+        .select("donor,amount,date")
+        .execute()
+    )
+
+    donor_rows = donor_response.data or []
+
+    if not donor_rows:
+
+        st.info(
+            "Donor intelligence will appear after donations "
+            "have been recorded."
+        )
+
+    else:
+
+        donor_data = pd.DataFrame(donor_rows)
+
+        donor_data["donor"] = (
+            donor_data["donor"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
+
+        donor_data["amount"] = pd.to_numeric(
+            donor_data["amount"],
+            errors="coerce"
+        ).fillna(0)
+
+        donor_data = donor_data[
+            donor_data["donor"] != ""
+        ].copy()
+
+        if donor_data.empty:
+
+            st.info(
+                "No named donors are available for analysis."
+            )
+
+        else:
+
+            # Standardize donor names for grouping.
+            # This prevents differences in capitalization
+            # from counting the same name as separate donors.
+
+            donor_data["donor_key"] = (
+                donor_data["donor"].str.lower()
+            )
+
+            donor_summary = (
+                donor_data.groupby("donor_key")
+                .agg(
+                    donor=("donor", "first"),
+                    donations=("amount", "count"),
+                    total_contributed=("amount", "sum"),
+                    average_donation=("amount", "mean"),
+                    last_donation=("date", "max")
+                )
+                .reset_index(drop=True)
+            )
+
+            donor_summary = donor_summary.sort_values(
+                "total_contributed",
+                ascending=False
+            )
+
+            unique_donors = len(donor_summary)
+
+            total_donor_contributions = (
+                donor_summary["total_contributed"].sum()
+            )
+
+            total_donor_transactions = (
+                donor_summary["donations"].sum()
+            )
+
+            repeat_donors = (
+                donor_summary["donations"] > 1
+            ).sum()
+
+            average_per_donor = (
+                total_donor_contributions / unique_donors
+                if unique_donors > 0 else 0
+            )
+
+            # Overall donor metrics
+
+            st.subheader("Donor Overview")
+
+            d1, d2, d3, d4 = st.columns(4)
+
+            d1.metric(
+                "Unique Donors",
+                f"{unique_donors:,}"
+            )
+
+            d2.metric(
+                "Total Contributions",
+                f"${total_donor_contributions:,.2f}"
+            )
+
+            d3.metric(
+                "Repeat Donors",
+                f"{repeat_donors:,}"
+            )
+
+            d4.metric(
+                "Average per Donor",
+                f"${average_per_donor:,.2f}"
+            )
+
+            st.caption(
+                f"Recorded donation transactions: "
+                f"{total_donor_transactions:,}"
+            )
+
+            st.divider()
+
+            # Top donors
+
+            st.subheader("Top Donors")
+
+            top_donors = donor_summary.head(10).copy()
+
+            top_donor_chart = (
+                top_donors[
+                    ["donor", "total_contributed"]
+                ]
+                .set_index("donor")
+            )
+
+            st.bar_chart(top_donor_chart)
+
+            st.divider()
+
+            # Repeat donor analysis
+
+            st.subheader("Repeat Donor Analysis")
+
+            repeat_donor_table = donor_summary[
+                donor_summary["donations"] > 1
+            ].copy()
+
+            if repeat_donor_table.empty:
+
+                st.info(
+                    "No repeat donors have been identified yet."
+                )
+
+            else:
+
+                st.write(
+                    "Donors with more than one recorded contribution:"
+                )
+
+                st.dataframe(
+                    repeat_donor_table[
+                        [
+                            "donor",
+                            "donations",
+                            "total_contributed",
+                            "average_donation"
+                        ]
+                    ].rename(columns={
+                        "donor": "Donor",
+                        "donations": "Number of Donations",
+                        "total_contributed": "Total Contributed ($)",
+                        "average_donation": "Average Donation ($)"
+                    }),
+                    hide_index=True,
+                    use_container_width=True
+                )
+
+            st.divider()
+
+            # Complete donor ranking
+
+            st.subheader("Donor Contribution Rankings")
+
+            donor_report = donor_summary.rename(columns={
+                "donor": "Donor",
+                "donations": "Number of Donations",
+                "total_contributed": "Total Contributed ($)",
+                "average_donation": "Average Donation ($)",
+                "last_donation": "Last Donation"
+            })
+
+            st.dataframe(
+                donor_report.drop(
+                    columns=["donor_key"],
+                    errors="ignore"
+                ),
+                hide_index=True,
+                use_container_width=True
+            )
+
+            # Download donor report
+
+            st.subheader("Download Donor Report")
+
+            donor_csv = donor_report.to_csv(
+                index=False
+            ).encode("utf-8")
+
+            st.download_button(
+                label="Download Donor Intelligence Report (CSV)",
+                data=donor_csv,
+                file_name="errand_paw_donor_intelligence.csv",
+                mime="text/csv"
+            )
+
+except Exception as e:
+
+    st.error(
+        f"Donor intelligence could not be generated: {e}"
+    )
 # --------------------------------------------------
 # DONATION HISTORY
 # --------------------------------------------------
