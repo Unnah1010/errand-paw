@@ -1185,7 +1185,6 @@ except Exception as e:
 
 st.caption("ERRAND PAW | Building Solutions for Animal Welfare")
 
-
 # --------------------------------------------------
 # ADOPTION SPEED PREDICTION
 # Separate CatBoost model; does not modify model.py
@@ -1318,19 +1317,21 @@ with st.expander("Enter pet profile", expanded=False):
                 value=0,
                 step=1
             )
-           care_cost = st.number_input(
-           "Estimated daily care cost (USD)",
+
+            care_cost = st.number_input(
+                "Estimated daily care cost (USD)",
                 min_value=0.0,
                 value=5.0,
                 step=0.5
             )
 
-           support_days = st.number_input(
-           "Planned fundraising support period (days)",
+            support_days = st.number_input(
+                "Planned fundraising support period (days)",
                 min_value=1,
                 value=30,
                 step=1
             )
+
         with p3:
 
             state = st.number_input(
@@ -1458,48 +1459,50 @@ with st.expander("Enter pet profile", expanded=False):
                 "These are benchmark results, not a guarantee "
                 "of individual prediction accuracy."
             )
+
             # --------------------------------------------------
-# AI FUNDRAISING PLANNER
-# --------------------------------------------------
+            # FUNDRAISING SUPPORT PLANNER
+            # --------------------------------------------------
 
-st.divider()
-st.subheader("💝 AI Fundraising Planner")
+            st.divider()
+            st.subheader("💝 Fundraising Support Planner")
 
-predicted_class = int(result["predicted_class"])
+            predicted_class = int(result["predicted_class"])
 
-if predicted_class >= 4:
-    fundraising_priority = "High"
-elif predicted_class >= 2:
-    fundraising_priority = "Moderate"
-else:
-    fundraising_priority = "Standard"
+            if predicted_class >= 4:
+                fundraising_priority = "High"
+            elif predicted_class >= 2:
+                fundraising_priority = "Moderate"
+            else:
+                fundraising_priority = "Standard"
 
-fundraising_target = care_cost * support_days
+            fundraising_target = care_cost * support_days
 
-st.metric(
-    "Suggested Fundraising Target",
-    f"${fundraising_target:,.2f}"
-)
+            st.metric(
+                "Suggested Fundraising Target",
+                f"${fundraising_target:,.2f}"
+            )
 
-st.metric(
-    "Fundraising Priority",
-    fundraising_priority
-)
+            st.metric(
+                "Adoption Support Priority",
+                fundraising_priority
+            )
 
-st.write(
-    f"Planned support period: {support_days} days"
-)
+            st.write(
+                f"Planned support period: {support_days} days"
+            )
 
-st.write(
-    f"Estimated daily care cost: ${care_cost:,.2f}"
-)
+            st.write(
+                f"Estimated daily care cost: ${care_cost:,.2f}"
+            )
 
-st.caption(
-    "Priority is based on the predicted adoption-speed category. "
-    "The fundraising target is calculated independently from "
-    "the care cost and support period entered by the rescuer. "
-    "Neither is a guarantee of adoption or donations."
-)
+            st.caption(
+                "The support priority is a simple planning indicator "
+                "based on the predicted adoption-speed category. "
+                "The fundraising target is calculated independently "
+                "from the daily care cost and support period entered. "
+                "Neither predicts actual donations or guarantees adoption."
+            )
 
         except Exception as e:
 
@@ -1510,3 +1513,5 @@ st.caption(
                 "that adoption_inference.py and train_adoption_model.py "
                 "are in the repository root, and CatBoost is installed."
             )
+            
+
