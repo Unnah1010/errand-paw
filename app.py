@@ -1318,7 +1318,19 @@ with st.expander("Enter pet profile", expanded=False):
                 value=0,
                 step=1
             )
+care_cost = st.number_input(
+    "Estimated daily care cost (USD)",
+    min_value=0.0,
+    value=5.0,
+    step=0.5
+)
 
+support_days = st.number_input(
+    "Planned fundraising support period (days)",
+    min_value=1,
+    value=30,
+    step=1
+)
         with p3:
 
             state = st.number_input(
@@ -1446,6 +1458,48 @@ with st.expander("Enter pet profile", expanded=False):
                 "These are benchmark results, not a guarantee "
                 "of individual prediction accuracy."
             )
+            # --------------------------------------------------
+# AI FUNDRAISING PLANNER
+# --------------------------------------------------
+
+st.divider()
+st.subheader("💝 AI Fundraising Planner")
+
+predicted_class = int(result["predicted_class"])
+
+if predicted_class >= 4:
+    fundraising_priority = "High"
+elif predicted_class >= 2:
+    fundraising_priority = "Moderate"
+else:
+    fundraising_priority = "Standard"
+
+fundraising_target = care_cost * support_days
+
+st.metric(
+    "Suggested Fundraising Target",
+    f"${fundraising_target:,.2f}"
+)
+
+st.metric(
+    "Fundraising Priority",
+    fundraising_priority
+)
+
+st.write(
+    f"Planned support period: {support_days} days"
+)
+
+st.write(
+    f"Estimated daily care cost: ${care_cost:,.2f}"
+)
+
+st.caption(
+    "Priority is based on the predicted adoption-speed category. "
+    "The fundraising target is calculated independently from "
+    "the care cost and support period entered by the rescuer. "
+    "Neither is a guarantee of adoption or donations."
+)
 
         except Exception as e:
 
