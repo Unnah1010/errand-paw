@@ -190,28 +190,15 @@ else:
 
             try:
 
-                # Insert donation
-                supabase.table("errand_paw_donations").insert({
-                    "campaign_id": campaign_id,
-                    "donor": donor.strip(),
-                    "amount": float(amount)
-                }).execute()
-
-                # Retrieve current campaign total
-                current = (
-                    supabase.table("errand_paw_campaigns")
-                    .select("raised")
-                    .eq("id", campaign_id)
-                    .single()
-                    .execute()
-                )
-
-                raised_now = float(current.data.get("raised") or 0)
-
-                # Update campaign total
-                supabase.table("errand_paw_campaigns").update({
-                    "raised": raised_now + float(amount)
-                }).eq("id", campaign_id).execute()
+                # Record donation and update campaign total atomically
+                supabase.rpc(
+                    "errand_paw_record_donation",
+                    {
+                        "p_campaign_id": int(campaign_id),
+                        "p_donor": donor.strip(),
+                        "p_amount": float(amount)
+                    }
+                ).execute()
 
                 st.success("Donation recorded successfully.")
                 st.rerun()
@@ -219,17 +206,16 @@ else:
             except Exception as e:
 
                 st.error(
-                    "The donation operation did not finish successfully. "
-                    "Check Donation History before trying again to avoid "
-                    f"recording it twice. Details: {e}"
+                    "Donation could not be recorded. "
+                    "The database transaction should have rolled back "
+                    "if an operation failed. Check Donation History "
+                    f"before retrying. Details: {e}"
                 )
 
         else:
             st.error("Please enter the donor name.")
 
 st.divider()
-
-
 # --------------------------------------------------
 # CAMPAIGN PROGRESS
 # --------------------------------------------------
@@ -290,6 +276,8 @@ except Exception as e:
     st.error(f"Could not load donation history: {e}")
 
 st.caption("ERRAND PAW | Building Solutions for Animal Welfare")
+
+
 # --------------------------------------------------
 # ADOPTION SPEED PREDICTION
 # Separate CatBoost model; does not modify model.py
