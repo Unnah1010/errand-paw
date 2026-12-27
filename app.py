@@ -105,47 +105,7 @@ c.metric("Fundraising Target", f"${total_target:,.2f}")
 st.divider()
 
 
-# --------------------------------------------------
-# CAMPAIGN CREATION
-# --------------------------------------------------
 
-st.header("Create a Fundraising Campaign")
-
-with st.form("campaign_form"):
-
-    title = st.text_input("Campaign title")
-    shelter = st.text_input("Shelter or rescuer name")
-
-    target = st.number_input(
-        "Fundraising target (USD)",
-        min_value=1.0,
-        value=100.0
-    )
-
-    create_campaign = st.form_submit_button("Create Campaign")
-
-if create_campaign:
-
-    if title.strip() and shelter.strip():
-
-        try:
-            supabase.table("errand_paw_campaigns").insert({
-                "title": title.strip(),
-                "shelter": shelter.strip(),
-                "target": float(target),
-                "raised": 0
-            }).execute()
-
-            st.success("Campaign created successfully.")
-            st.rerun()
-
-        except Exception as e:
-            st.error(f"Campaign could not be created: {e}")
-
-    else:
-        st.error("Please complete all campaign fields.")
-
-st.divider()
 # --------------------------------------------------
 # SHELTER MANAGEMENT
 # --------------------------------------------------
@@ -276,6 +236,75 @@ except Exception as e:
 
     st.error(f"Could not load shelter directory: {e}")
     shelter_records = []
+
+st.divider()
+# --------------------------------------------------
+# CAMPAIGN CREATION
+# --------------------------------------------------
+
+st.header("Create a Fundraising Campaign")
+
+if not shelter_records:
+
+    st.info(
+        "Register a shelter before creating a new fundraising campaign."
+    )
+
+else:
+
+    shelter_options = {
+        f"{shelter['name']} — {shelter.get('city') or 'Location not supplied'} "
+        f"(ID: {shelter['id']})": shelter
+        for shelter in shelter_records
+    }
+
+    with st.form("campaign_form"):
+
+        title = st.text_input("Campaign title")
+
+        selected_shelter = st.selectbox(
+            "Select Registered Shelter",
+            list(shelter_options.keys())
+        )
+
+        target = st.number_input(
+            "Fundraising target (USD)",
+            min_value=1.0,
+            value=100.0
+        )
+
+        create_campaign = st.form_submit_button(
+            "Create Campaign"
+        )
+
+    if create_campaign:
+
+        if title.strip():
+
+            selected_shelter_record = shelter_options[
+                selected_shelter
+            ]
+
+            try:
+
+                supabase.table("errand_paw_campaigns").insert({
+                    "title": title.strip(),
+                    "shelter": selected_shelter_record["name"],
+                    "shelter_id": int(selected_shelter_record["id"]),
+                    "target": float(target),
+                    "raised": 0
+                }).execute()
+
+                st.success("Campaign created successfully.")
+                st.rerun()
+
+            except Exception as e:
+
+                st.error(f"Campaign could not be created: {e}")
+
+        else:
+
+            st.error("Please enter a campaign title.")
 
 st.divider()
 
