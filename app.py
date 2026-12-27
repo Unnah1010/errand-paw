@@ -1318,19 +1318,19 @@ with st.expander("Enter pet profile", expanded=False):
                 value=0,
                 step=1
             )
-care_cost = st.number_input(
-    "Estimated daily care cost (USD)",
-    min_value=0.0,
-    value=5.0,
-    step=0.5
-)
+           care_cost = st.number_input(
+           "Estimated daily care cost (USD)",
+                min_value=0.0,
+                value=5.0,
+                step=0.5
+            )
 
-support_days = st.number_input(
-    "Planned fundraising support period (days)",
-    min_value=1,
-    value=30,
-    step=1
-)
+           support_days = st.number_input(
+           "Planned fundraising support period (days)",
+                min_value=1,
+                value=30,
+                step=1
+            )
         with p3:
 
             state = st.number_input(
