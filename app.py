@@ -146,7 +146,138 @@ if create_campaign:
         st.error("Please complete all campaign fields.")
 
 st.divider()
+# --------------------------------------------------
+# SHELTER MANAGEMENT
+# --------------------------------------------------
 
+st.divider()
+st.header("🏠 Shelter Management")
+
+st.subheader("Register a Shelter or Rescue Organisation")
+
+with st.form("shelter_registration_form"):
+
+    shelter_name = st.text_input("Shelter / Organisation Name")
+
+    contact_person = st.text_input("Contact Person")
+
+    shelter_email = st.text_input("Email Address")
+
+    shelter_phone = st.text_input("Phone Number")
+
+    s1, s2 = st.columns(2)
+
+    with s1:
+        shelter_state = st.text_input("State")
+
+        shelter_city = st.text_input("City / LGA")
+
+    with s2:
+        animal_capacity = st.number_input(
+            "Animal Capacity",
+            min_value=0,
+            value=0,
+            step=1
+        )
+
+        animal_types = st.text_input(
+            "Animal Types",
+            placeholder="Dogs, Cats, Birds"
+        )
+
+    shelter_address = st.text_area("Full Address")
+
+    shelter_description = st.text_area(
+        "Organisation Description"
+    )
+
+    register_shelter = st.form_submit_button(
+        "Register Shelter"
+    )
+
+if register_shelter:
+
+    if shelter_name.strip():
+
+        try:
+
+            supabase.table("errand_paw_shelters").insert({
+                "name": shelter_name.strip(),
+                "contact_person": contact_person.strip(),
+                "email": shelter_email.strip(),
+                "phone": shelter_phone.strip(),
+                "state": shelter_state.strip(),
+                "city": shelter_city.strip(),
+                "address": shelter_address.strip(),
+                "animal_capacity": int(animal_capacity),
+                "animal_types": animal_types.strip(),
+                "description": shelter_description.strip()
+            }).execute()
+
+            st.success("Shelter registered successfully.")
+            st.rerun()
+
+        except Exception as e:
+
+            st.error(f"Shelter registration failed: {e}")
+
+    else:
+
+        st.error("Please enter the shelter name.")
+
+
+# Shelter Directory
+
+st.subheader("Registered Shelters")
+
+try:
+
+    shelter_directory_response = (
+        supabase.table("errand_paw_shelters")
+        .select("*")
+        .order("id", desc=True)
+        .execute()
+    )
+
+    shelter_records = shelter_directory_response.data or []
+
+    if shelter_records:
+
+        shelter_directory = pd.DataFrame(shelter_records)
+
+        st.metric(
+            "Registered Shelters",
+            len(shelter_records)
+        )
+
+        st.dataframe(
+            shelter_directory[
+                [
+                    "id",
+                    "name",
+                    "contact_person",
+                    "phone",
+                    "email",
+                    "state",
+                    "city",
+                    "animal_capacity",
+                    "animal_types"
+                ]
+            ],
+            hide_index=True,
+            use_container_width=True
+        )
+
+    else:
+
+        st.info("No shelters have been registered yet.")
+
+except Exception as e:
+
+    st.error(f"Could not load shelter directory: {e}")
+    shelter_records = []
+
+st.divider()
 
 # --------------------------------------------------
 # DONATION RECORDING
